@@ -58,6 +58,9 @@ input:focus,select:focus{outline:none;border-color:var(--oak)}
 .kv{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:.9rem}
 .kv .v{font-weight:600;text-align:right}
 .person{border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0}
+.person-warn{border-color:var(--warn);background:var(--soft-warn)}
+.bar-warn>i{background:var(--warn)}
+.vwarn{color:var(--warn)}
 .empty{border:1px dashed var(--line);border-radius:10px;padding:18px;color:var(--muted)}
 .switch{display:flex;gap:6px;margin:10px 0}
 .switch button{flex:1}
@@ -329,17 +332,49 @@ function viewFalt(){
   return h;
 }
 
-function viewEquipo(){
-  const days=[];for(let i=6;i>=0;i--)days.push(dKey(new Date(Date.now()-i*864e5)));
+function calcStats(dayList){
   const T=activeTasks().filter(t=>t.kind!=='info'&&t.kind!=='hourly');const res={};
   S.people.forEach(p=>res[p.name]={asig:0,hechas:0,extra:0,aTiempo:0,conHora:0,limp:0,dias:0});
-  days.forEach(d=>{const worked={};Object.keys(S.logs).forEach(k=>{if(k.slice(0,10)===d){worked[S.logs[k].p]=1;}});
+  dayList.forEach(d=>{const worked={};Object.keys(S.logs).forEach(k=>{if(k.slice(0,10)===d){worked[S.logs[k].p]=1;}});
     Object.keys(worked).forEach(n=>{if(res[n])res[n].dias++;});
-    T.forEach(t=>{const e=S.logs[entryKey(d,t.id,'')];(t.who||[]).forEach(n=>{if(res[n]&&worked[n]){res[n].asig++;if(e&&e.p===n)res[n].hechas++;}});if(e&&res[e.p]){if(!(t.who||[]).includes(e.p)&&t.who.length)res[e.p].extra++;if(t.due){res[e.p].conHora++;if(!isLate(t,e))res[e.p].aTiempo++;}}});
+    T.forEach(t=>{const e=S.logs[entryKey(d,t.id,'')];(t.who||[]).forEach(n=>{if(res[n]){res[n].asig++;if(e&&e.p===n)res[n].hechas++;}});if(e&&res[e.p]){if(!(t.who||[]).includes(e.p)&&t.who.length)res[e.p].extra++;if(t.due){res[e.p].conHora++;if(!isLate(t,e))res[e.p].aTiempo++;}}});
     activeTasks().filter(t=>t.kind==='hourly').forEach(t=>{for(let hr=(t.from||9);hr<=(t.to||19);hr++){const e=S.logs[entryKey(d,t.id,pad(hr))];if(e&&res[e.p])res[e.p].limp++;}});});
-  let h='<h2>Cumplimiento del equipo</h2><p class="hint">Últimos 7 días.</p>';
-  S.people.forEach(p=>{const r=res[p.name];if(!r)return;const pct=r.asig?Math.round(100*r.hechas/r.asig):null;const pt=r.conHora?Math.round(100*r.aTiempo/r.conHora):null;
-    h+='<div class="person"><strong>'+esc(p.name)+'</strong> <span class="chip">'+esc(p.start)+' a '+esc(p.end)+'</span><div class="bar'+(pct>=90?' ok':'')+'" style="margin:8px 0 4px"><i style="width:'+(pct||0)+'%"></i></div><div class="kv"><span>Cumplimiento</span><span class="v">'+(pct==null?'sin datos':pct+'%')+'</span><span>A tiempo</span><span class="v">'+(pt==null?'-':pt+'%')+'</span><span>Limpiezas</span><span class="v">'+r.limp+'</span><span>Extras</span><span class="v">'+r.extra+'</span><span>Días</span><span class="v">'+r.dias+'/7</span></div></div>';});
+  return res;
+}
+function personCard(p,r,label){
+  const pct=r.asig?Math.round(100*r.hechas/r.asig):null;const pt=r.conHora?Math.round(100*r.aTiempo/r.conHora):null;
+  const bad=pct!==null&&pct<60;const med=pct!==null&&pct>=60&&pct<85;
+  let h='<div class="person'+(bad?' person-warn':'')+'"><strong>'+esc(p.name)+'</strong> <span class="chip">'+esc(p.start)+' a '+esc(p.end)+'</span>';
+  if(bad)h+=' <span class="chip warn">⚠ bajo cumplimiento</span>';
+  h+='<div class="bar'+(pct>=85?' ok':'')+(bad?' bar-warn':'')+'" style="margin:8px 0 4px"><i style="width:'+(pct||0)+'%"></i></div>';
+  h+='<div class="kv"><span>Cumplimiento</span><span class="v'+(bad?' vwarn':'')+'">'+( pct==null?'sin datos':pct+'%')+'</span>';
+  h+='<span>A tiempo</span><span class="v">'+(pt==null?'-':pt+'%')+'</span>';
+  h+='<span>Limpiezas</span><span class="v">'+r.limp+'</span>';
+  h+='<span>Extras</span><span class="v">'+r.extra+'</span>';
+  if(label==='semanal')h+='<span>Días activos</span><span class="v">'+r.dias+'/7</span>';
+  h+='</div></div>';
+  return h;
+}
+function viewEquipo(){
+  const hoyArr=[today()];const days=[];for(let i=6;i>=0;i--)days.push(dKey(new Date(Date.now()-i*864e5)));
+  const hoyStats=calcStats(hoyArr);const semStats=calcStats(days);
+
+  let h='<h2>Hoy — '+dmy(today())+'</h2>';
+  const hayHoy=S.people.some(p=>hoyStats[p.name]&&hoyStats[p.name].asig>0);
+  if(!hayHoy)h+='<p class="hint">Todavía no hay tareas asignadas para hoy.</p>';
+  else S.people.forEach(p=>{const r=hoyStats[p.name];if(!r||!r.asig)return;h+=personCard(p,r,'diario');});
+
+  h+='<h2>Semana — últimos 7 días</h2>';
+  S.people.forEach(p=>{const r=semStats[p.name];if(!r)return;h+=personCard(p,r,'semanal');});
+
+  if(isAdmin()){
+    h+='<h2>Agregar persona al equipo</h2>';
+    h+='<div class="row"><label style="flex:2 1 150px">Nombre<input id="an" type="text" placeholder="Ej.: María" maxlength="30"></label>';
+    h+='<label style="flex:1 1 80px">Contraseña<input id="ap" type="password" placeholder="mín 6 car."></label>';
+    h+='<label style="flex:0 1 70px">Entrada<input id="as" type="text" placeholder="09:00" value="09:00" size="5"></label>';
+    h+='<label style="flex:0 1 70px">Salida<input id="ae" type="text" placeholder="18:00" value="18:00" size="5"></label>';
+    h+='<button type="button" class="btn" data-act="addperson">Agregar</button></div><div id="apmsg"></div>';
+  }
   return h;
 }
 
@@ -374,6 +409,24 @@ document.addEventListener('click',async e=>{
   else if(a==='wasave'){const v=document.getElementById('wa')?.value.trim()||'';await sb.from('config').upsert({key:'whatsapp',value:v});S.whatsapp=v;toast('Guardado');}
   else if(a==='setpw'){const name=b.dataset.v;const inp=document.getElementById('pw-'+name);const pw=inp?inp.value:'';if(pw.length<6){toast('Mínimo 6 caracteres');return;}const salt=hexOf(crypto.getRandomValues(new Uint8Array(16)));const h=await hashPw(pw,salt);await sb.from('users').update({password_hash:h,salt}).eq('username',name);toast('Clave cambiada para '+name);}
   else if(a==='makeadmin'){await sb.from('users').update({is_admin:true}).eq('id',b.dataset.v);const p=S.people.find(x=>x.id===b.dataset.v);if(p)p.admin=true;render();toast('Ahora es admin');}
+  else if(a==='addperson'){
+    if(!isAdmin()){toast('Solo admin');return;}
+    const name=(document.getElementById('an')?.value||'').trim();
+    const pw=document.getElementById('ap')?.value||'';
+    const start=(document.getElementById('as')?.value||'').trim()||'09:00';
+    const end=(document.getElementById('ae')?.value||'').trim()||'18:00';
+    const msg=document.getElementById('apmsg');
+    if(!name){msg.innerHTML='<div class="err">Escribí un nombre.</div>';return;}
+    if(pw.length<6){msg.innerHTML='<div class="err">Mínimo 6 caracteres de contraseña.</div>';return;}
+    if(S.people.find(p=>p.name===name)){msg.innerHTML='<div class="err">Ya existe ese nombre.</div>';return;}
+    msg.innerHTML='<div class="okmsg">Creando…</div>';
+    const salt=hexOf(crypto.getRandomValues(new Uint8Array(16)));
+    const h=await hashPw(pw,salt);
+    const{data:nu,error}=await sb.from('users').insert({username:name,password_hash:h,salt,start_time:start,end_time:end,is_admin:false}).select().single();
+    if(error){msg.innerHTML='<div class="err">Error: '+esc(error.message)+'</div>';return;}
+    S.people.push({id:nu.id,name,start,end,admin:false});
+    render();toast(name+' agregado al equipo');
+  }
   else if(a==='tnew'){const t=document.getElementById('nt')?.value.trim();if(!t)return;const id='t'+Date.now().toString(36);const phase=document.getElementById('np')?.value||'dia';const due=document.getElementById('nd')?.value.trim()||null;const{error}=await sb.from('tasks').insert({id,title:t,phase,due,kind:'check',who:[],active:true,sort_order:S.tasks.length});if(!error){S.tasks.push({id,title:t,phase,due,kind:'check',who:[],active:true});render();toast('Tarea agregada');}}
 });
 
