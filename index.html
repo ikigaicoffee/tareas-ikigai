@@ -442,7 +442,7 @@ function viewRanking(){
   return h;
 }
 
-
+function viewFalt(){
   const pend=S.falt.filter(x=>!x.done);
   let h='<h2>Faltantes</h2><p class="hint">Anotá lo que falta. Después se manda por WhatsApp.</p><div class="row"><label style="flex:2 1 160px">Qué falta<input id="fi" type="text" placeholder="Ej.: leche, hielo"></label><label style="flex:1 1 90px">Cantidad<input id="fq" type="text" placeholder="2 sachets"></label><button type="button" class="btn" data-act="faltadd">Anotar</button></div>';
   h+='<h3>Pendientes ('+pend.length+')</h3>';
