@@ -75,6 +75,19 @@ input:focus,select:focus{outline:none;border-color:var(--oak)}
 .setup-box h2{margin-top:0}
 .setup-box input{width:100%;margin:6px 0}
 .setup-box .btn{width:100%;margin-top:10px}
+.podium{display:flex;flex-direction:column;gap:6px}
+.rank-card{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--sand)}
+.rank-gold{border-color:var(--oak);background:linear-gradient(135deg,var(--sand),rgba(196,156,106,.15))}
+.rank-me{border-color:var(--oak);border-width:2px}
+.rank-pos{font-size:1.5rem;min-width:36px;text-align:center}
+.rank-info{flex:1;min-width:0}
+.rank-pts{color:var(--muted);font-size:.85rem;font-weight:600;margin-top:2px}
+.streak{font-size:.75rem;font-weight:700;color:var(--warn);vertical-align:middle}
+.premio-card{border:2px solid var(--oak);border-radius:12px;padding:16px;background:linear-gradient(135deg,var(--sand),rgba(196,156,106,.12));text-align:center}
+.premio-winner{font-size:1.1rem;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.confetti-wrap{position:fixed;top:0;left:0;right:0;height:100vh;pointer-events:none;z-index:999;overflow:hidden}
+.confetti-wrap>i{position:absolute;top:-10px;width:8px;height:14px;border-radius:2px;animation:conffall linear forwards}
+@keyframes conffall{0%{transform:translateY(0) rotate(0);opacity:1}100%{transform:translateY(100vh) rotate(720deg);opacity:0}}
 @media(max-width:420px){.btn{padding:10px 12px}}
 </style>
 </head>
@@ -251,7 +264,7 @@ function activeTasks(){return S.tasks.filter(t=>t.active!==false);}
 function entryKey(d,t,s){return d+'|'+t+'|'+(s||'');}
 
 function nav(){
-  const tabs=[['hoy','Hoy'],['falt','Faltantes']];
+  const tabs=[['hoy','Hoy'],['rank','Ranking'],['falt','Faltantes']];
   if(isAdmin()){tabs.push(['equipo','Equipo']);tabs.push(['ajustes','Ajustes']);}
   if(!myPerson())tabs.length=0;
   document.getElementById('nav').innerHTML=tabs.map(t=>'<button type="button" data-tab="'+t[0]+'" aria-pressed="'+(S.tab===t[0])+'">'+t[1]+'</button>').join('');
@@ -266,7 +279,7 @@ function render(){
   if(!myPerson()){el.innerHTML=viewAuth();return;}
   const bar='<div class="row" style="justify-content:space-between;align-items:center;margin:6px 0 0"><span class="chip me">Sesión: '+esc(myPerson())+'</span><button type="button" class="link" data-act="logout">Salir</button></div>';
   if((S.tab==='equipo'||S.tab==='ajustes')&&!isAdmin())S.tab='hoy';
-  el.innerHTML=bar+(S.tab==='hoy'?viewHoy():S.tab==='falt'?viewFalt():S.tab==='equipo'?viewEquipo():viewAjustes());
+  el.innerHTML=bar+(S.tab==='hoy'?viewHoy():S.tab==='rank'?viewRanking():S.tab==='falt'?viewFalt():S.tab==='equipo'?viewEquipo():viewAjustes());
 }
 
 function taskStatus(t){return S.logs[entryKey(viewDate(),t.id,'')]||null;}
@@ -278,7 +291,10 @@ function viewHoy(){
   const rows=T.filter(t=>t.kind!=='hourly');let done=0;rows.forEach(t=>{if(taskStatus(t))done++;});
   let h='';
   if(isAdmin())h+='<div class="row"><label>Ver otro día<input type="date" id="vd" value="'+viewDate()+'"></label></div>';
-  h+='<h2>Progreso del día</h2><div class="bar'+(done===rows.length&&rows.length?' ok':'')+'"><i style="width:'+(rows.length?Math.round(100*done/rows.length):0)+'%"></i></div><p class="hint">'+done+' de '+rows.length+' tareas hechas</p>';
+  const pctDay=rows.length?Math.round(100*done/rows.length):0;
+  const motiv=pctDay===100?'🎉 ¡Día perfecto!':pctDay>=75?'🚀 ¡Vas volando!':pctDay>=50?'💪 ¡Más de la mitad!':pctDay>=25?'👍 ¡Buen arranque!':'☕ ¡A darle!';
+  h+='<h2>Progreso del día</h2><div class="bar'+(done===rows.length&&rows.length?' ok':'')+'"><i style="width:'+pctDay+'%"></i></div><p class="hint" style="display:flex;justify-content:space-between"><span>'+done+' de '+rows.length+' tareas</span><span style="font-weight:600;color:var(--ink)">'+motiv+'</span></p>';
+  if(pctDay===100&&rows.length&&isToday()&&!S._confettiShown){S._confettiShown=viewDate();setTimeout(fireConfetti,300);}
   h+='<div class="switch"><button type="button" class="btn'+(S.mine?'':' soft')+'" data-act="mine" data-v="1">Mis tareas</button><button type="button" class="btn'+(S.mine?' soft':'')+'" data-act="mine" data-v="0">Todas</button></div>';
   [['apertura','Apertura · 8:30 a 9:00'],['dia','Durante el día'],['cierre','Cierre · desde las 20:00']].forEach(ph=>{
     let L=activeTasks().filter(t=>t.phase===ph[0]);
@@ -322,7 +338,111 @@ function hourlyCard(t){
   return h+'</div></div>';
 }
 
-function viewFalt(){
+/* ========== CONFETTI ========== */
+function fireConfetti(){
+  const c=document.createElement('div');c.className='confetti-wrap';c.innerHTML=Array.from({length:40},(_,i)=>{
+    const col=['#F4A940','#E55B3C','#2F7A4B','#C49C6A','#5B8DEF','#E84393'][i%6];
+    const l=Math.random()*100,d=Math.random()*2+1.5,r=Math.random()*360;
+    return '<i style="left:'+l+'%;animation-duration:'+d+'s;background:'+col+';transform:rotate('+r+'deg)"></i>';
+  }).join('');document.body.appendChild(c);setTimeout(()=>c.remove(),3500);
+}
+
+/* ========== RANKING ========== */
+function calcPoints(dayList){
+  const T=activeTasks().filter(t=>t.kind!=='info'&&t.kind!=='hourly');const pts={};
+  S.people.forEach(p=>pts[p.name]=0);
+  dayList.forEach(d=>{
+    T.forEach(t=>{const e=S.logs[entryKey(d,t.id,'')];if(!e)return;
+      const assigned=(t.who||[]).includes(e.p);
+      if(assigned){pts[e.p]+=(t.due&&isLate(t,e))?5:10;}
+      else if(t.who.length){pts[e.p]+=5;}
+      else{pts[e.p]+=(t.due&&isLate(t,e))?5:10;}
+    });
+    activeTasks().filter(t=>t.kind==='hourly').forEach(t=>{
+      for(let hr=(t.from||9);hr<=(t.to||19);hr++){const e=S.logs[entryKey(d,t.id,pad(hr))];if(e&&pts[e.p]!==undefined)pts[e.p]+=3;}
+    });
+  });
+  return pts;
+}
+function calcStreaks(){
+  const T=activeTasks().filter(t=>t.kind!=='info'&&t.kind!=='hourly');const streaks={};
+  S.people.forEach(p=>streaks[p.name]=0);
+  for(let i=0;i<30;i++){
+    const d=dKey(new Date(Date.now()-i*864e5));const dayOk={};
+    S.people.forEach(p=>{
+      const myTasks=T.filter(t=>(t.who||[]).includes(p.name));
+      if(!myTasks.length){dayOk[p.name]=null;return;}
+      dayOk[p.name]=myTasks.every(t=>S.logs[entryKey(d,t.id,'')]);
+    });
+    S.people.forEach(p=>{
+      if(dayOk[p.name]===true&&(i===0||streaks[p.name]===i))streaks[p.name]=i+1;
+    });
+  }
+  return streaks;
+}
+function viewRanking(){
+  const medals=['🥇','🥈','🥉'];const trofeo='🏆';
+  // Weekly
+  const weekDays=[];for(let i=6;i>=0;i--)weekDays.push(dKey(new Date(Date.now()-i*864e5)));
+  const wPts=calcPoints(weekDays);
+  const wRank=S.people.filter(p=>!p.admin).map(p=>({name:p.name,pts:wPts[p.name]||0})).sort((a,b)=>b.pts-a.pts);
+
+  // Monthly
+  const now=new Date();const monthDays=[];
+  for(let i=0;i<now.getDate();i++)monthDays.push(dKey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-i)));
+  const mPts=calcPoints(monthDays);
+  const mRank=S.people.filter(p=>!p.admin).map(p=>({name:p.name,pts:mPts[p.name]||0})).sort((a,b)=>b.pts-a.pts);
+
+  // Streaks
+  const streaks=calcStreaks();
+
+  let h='<h2>'+trofeo+' Ranking semanal</h2><p class="hint">Puntos: tarea a tiempo +10 · tarde +5 · limpieza +3 · extra +5</p>';
+  h+='<div class="podium">';
+  wRank.forEach((r,i)=>{
+    const medal=i<3?medals[i]:'';const isMe=r.name===myPerson();
+    const streak=streaks[r.name]||0;
+    h+='<div class="rank-card'+(i===0?' rank-gold':'')+(isMe?' rank-me':'')+'">';
+    h+='<div class="rank-pos">'+(medal||(i+1))+'</div>';
+    h+='<div class="rank-info"><strong>'+esc(r.name)+'</strong>';
+    if(streak>=2)h+=' <span class="streak">🔥'+streak+' días</span>';
+    h+='<div class="rank-pts">'+r.pts+' pts</div></div></div>';
+  });
+  h+='</div>';
+
+  // Monthly
+  const mesNombres=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+  h+='<h2>☕ Premio del mes — '+mesNombres[now.getMonth()]+'</h2>';
+  h+='<p class="hint">El #1 se lleva una bolsa de 250g del café que elija</p>';
+  h+='<div class="premio-card">';
+  if(mRank.length&&mRank[0].pts>0){
+    h+='<div class="premio-winner">'+trofeo+'<strong>'+esc(mRank[0].name)+'</strong> va primero con <b>'+mRank[0].pts+' pts</b></div>';
+    if(mRank.length>1&&mRank[1].pts>0){
+      const diff=mRank[0].pts-mRank[1].pts;
+      h+='<p class="hint" style="margin-top:8px">'+esc(mRank[1].name)+' está a '+diff+' puntos</p>';
+    }
+  } else h+='<p class="hint">Todavía no hay puntos este mes.</p>';
+  h+='</div>';
+
+  // Full monthly ranking
+  h+='<div class="podium" style="margin-top:12px">';
+  mRank.forEach((r,i)=>{
+    const isMe=r.name===myPerson();
+    h+='<div class="rank-card'+(i===0?' rank-gold':'')+(isMe?' rank-me':'')+'"><div class="rank-pos">'+(i<3?medals[i]:(i+1))+'</div><div class="rank-info"><strong>'+esc(r.name)+'</strong><div class="rank-pts">'+r.pts+' pts</div></div></div>';
+  });
+  h+='</div>';
+
+  // Streaks section
+  const topStreaks=S.people.filter(p=>!p.admin&&streaks[p.name]>=1).sort((a,b)=>streaks[b.name]-streaks[a.name]);
+  if(topStreaks.length){
+    h+='<h2>🔥 Rachas activas</h2><p class="hint">Días seguidos completando todas tus tareas</p>';
+    topStreaks.forEach(p=>{const s=streaks[p.name];
+      h+='<div class="rank-card'+(p.name===myPerson()?' rank-me':'')+'"><div class="rank-pos">🔥</div><div class="rank-info"><strong>'+esc(p.name)+'</strong><div class="rank-pts">'+s+' día'+(s>1?'s':'')+'</div></div></div>';
+    });
+  }
+  return h;
+}
+
+
   const pend=S.falt.filter(x=>!x.done);
   let h='<h2>Faltantes</h2><p class="hint">Anotá lo que falta. Después se manda por WhatsApp.</p><div class="row"><label style="flex:2 1 160px">Qué falta<input id="fi" type="text" placeholder="Ej.: leche, hielo"></label><label style="flex:1 1 90px">Cantidad<input id="fq" type="text" placeholder="2 sachets"></label><button type="button" class="btn" data-act="faltadd">Anotar</button></div>';
   h+='<h3>Pendientes ('+pend.length+')</h3>';
